@@ -1,34 +1,19 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Document Vault · Job Search Assistant</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a class="brand" href="/">Job Search Assistant</a>
-      <nav aria-label="Main navigation">
-        <a href="#vault">Document vault</a>
-        <a href="#profile">Candidate profile</a>
-      </nav>
-    </div>
-  </header>
-
-  <main>
-    <div class="heading" id="vault">
+{% extends "base.html" %}
+{% set active_nav = "vault" %}
+{% block title %}Document vault{% endblock %}
+{% block content %}
+    <header class="heading" id="vault">
       <h1>Document vault</h1>
       <p>Upload your career documents and review the facts the assistant can use in future applications.</p>
-    </div>
+    </header>
 
+    <span id="profile"><a class="legacy-link" href="{{ url_for('profile_page') }}">Open candidate profile</a></span>
     {% if error %}<p role="status" class="notice">{{ error }}</p>{% endif %}
 
     <div class="workspace">
       <aside class="card library" aria-labelledby="library-title">
         <h2 id="library-title">Your documents</h2>
-        <form action="/documents" method="post" enctype="multipart/form-data">
+        <form action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
           <label for="category">Document type</label>
           <select id="category" name="category">
             {% for category in document_categories %}<option>{{ category }}</option>{% endfor %}
@@ -42,7 +27,7 @@
         {% if documents %}
           <ul class="document-list">
             {% for document in documents %}
-              <li><a href="/documents/{{ document.id }}"
+              <li><a href="{{ url_for('document_view', document_id=document.id) }}"
                   {% if document.id == active.id %}aria-current="page"{% endif %}>
                 <strong>{{ document.name }}</strong>
                 <span>{{ document.category }}</span>
@@ -59,7 +44,7 @@
               <p class="hint">{{ active.category }}</p>
               <h2 id="reader-title">{{ active.name }}</h2>
             </div>
-            <a class="quiet-action" href="/documents/{{ active.id }}/download">Download original</a>
+            <a class="quiet-action" href="{{ url_for('download', document_id=active.id) }}">Download original</a>
           </div>
 
           <h3>Extracted text</h3>
@@ -75,14 +60,14 @@
           {% endfor %}
 
           {% if model and active.sections | selectattr("text") | list %}
-            <form class="suggest-action" action="/documents/{{ active.id }}/suggest" method="post">
+            <form class="suggest-action" action="{{ url_for('suggest', document_id=active.id) }}" method="post">
               <button type="submit" class="secondary">Suggest facts with AI</button>
               <p class="hint">Uses the first 12,000 characters on this computer.</p>
             </form>
           {% endif %}
 
           {% if suggestions %}
-            <form class="fact-area" action="/documents/{{ active.id }}/approve" method="post">
+            <form class="fact-area" action="{{ url_for('approve_suggestions', document_id=active.id) }}" method="post">
               <h3>Review suggested facts</h3>
               <p class="hint">Check each statement against its source. Select the facts you want to save.</p>
               {% for suggestion in suggestions %}
@@ -108,7 +93,7 @@
             </form>
           {% endif %}
 
-          <form class="fact-area" action="/documents/{{ active.id }}/facts" method="post">
+          <form class="fact-area" action="{{ url_for('add_fact', document_id=active.id) }}" method="post">
             <h3>Add a profile fact</h3>
             <div class="pair">
               <div>
@@ -137,30 +122,4 @@
       </section>
     </div>
 
-    <section class="card profile" id="profile" aria-labelledby="profile-title">
-      <h2 id="profile-title">Candidate profile</h2>
-      {% if facts %}
-        {% for fact in facts %}
-          <article class="profile-fact">
-            <p class="hint">Source <a href="/documents/{{ fact.document_id }}#excerpt-{{ fact.section_number }}">{{ fact.document_name }}</a></p>
-            <form action="/facts/{{ fact.id }}" method="post">
-              <label for="kind-{{ fact.id }}">Category</label>
-              <select id="kind-{{ fact.id }}" name="category">
-                {% for category in fact_categories %}
-                  <option {% if category == fact.category %}selected{% endif %}>{{ category }}</option>
-                {% endfor %}
-              </select>
-              <label for="statement-{{ fact.id }}">Statement</label>
-              <textarea id="statement-{{ fact.id }}" name="statement" rows="2" maxlength="600" required>{{ fact.statement }}</textarea>
-              <button type="submit" class="secondary">Save changes</button>
-              <button type="submit" class="quiet-action remove" formaction="/facts/{{ fact.id }}/remove" formnovalidate>Remove fact</button>
-            </form>
-          </article>
-        {% endfor %}
-      {% else %}
-        <p>Your saved facts will appear here with links to their source documents.</p>
-      {% endif %}
-    </section>
-  </main>
-</body>
-</html>
+{% endblock %}

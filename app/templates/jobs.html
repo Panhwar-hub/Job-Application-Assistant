@@ -1,55 +1,78 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jobs · Job Search Assistant</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <main>
-    <p><a href="/">Document vault</a></p>
-    <h1>Job postings</h1>
+{% extends "base.html" %}
+{% set active_nav = "jobs" %}
+{% block title %}Job postings{% endblock %}
+{% block content %}
+<header class="heading">
+  <h1>Job postings</h1>
+  <p>Save postings, review requirements, and prepare tailored drafts.</p>
+</header>
 
+{% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
 
-    <section class="card">
-      <h2>Add a posting</h2>
+<div class="workspace jobs-workspace">
+  <section class="card" aria-labelledby="job-form-title">
+    <h2 id="job-form-title">Add a posting</h2>
+    <form action="{{ url_for('save_job') }}" method="post">
+      <label for="title">Job title</label>
+      <input id="title" name="title" type="text" required>
 
-      <form action="/jobs" method="post">
-        <label for="title">Job title</label>
-        <input id="title" name="title" type="text" required>
+      <label for="organization">Company or university</label>
+      <input id="organization" name="organization" type="text" required>
 
-        <label for="organization">Company or university</label>
-        <input id="organization" name="organization" type="text" required>
+      <label for="source_url">Posting URL <span class="optional">(optional)</span></label>
+      <input id="source_url" name="source_url" type="url">
 
-        <label for="source_url">Posting URL (optional)</label>
-        <input id="source_url" name="source_url" type="url">
+      <label for="description">Posting text</label>
+      <textarea id="description" name="description" rows="8" required></textarea>
 
-        <label for="description">Posting text</label>
-        <textarea id="description" name="description" rows="8" required></textarea>
+      <button type="submit">Save posting</button>
+    </form>
+  </section>
 
-        <button type="submit">Save posting</button>
-      </form>
-    </section>
+  <section class="job-list" aria-labelledby="saved-jobs-title">
+    <div class="list-heading">
+      <h2 id="saved-jobs-title">Saved postings</h2>
+      <span class="count">{{ jobs | length }}</span>
+    </div>
 
-    <section class="card profile">
-      <h2>Saved postings</h2>
-
-      {% for job in jobs %}
-        <details class="excerpt">
-          <summary>{{ job.title }} · {{ job.organization }}</summary>
-          {% if job.source_url %}
-            <p>{{ job.source_url }}</p>
+    {% for job in jobs %}
+      <article class="card job-card">
+        <div class="section-header">
+          <div>
+            <h3>{{ job.title }}</h3>
+            <p class="hint">{{ job.organization }}</p>
+          </div>
+          {% if job.reviewed_job_id %}
+            <span class="status status-reviewed">Requirements saved</span>
+          {% else %}
+            <span class="status">Requirements to review</span>
           {% endif %}
+        </div>
+
+        {% if job.deadline %}<p class="deadline"><strong>Deadline</strong> {{ job.deadline }}</p>{% endif %}
+
+        <div class="actions">
+          <form action="{{ url_for('draft_job_application', job_id=job.id) }}" method="post">
+            <button type="submit">Draft CV and cover letter</button>
+          </form>
+          <a class="button secondary" href="{{ url_for('edit_job_requirements', job_id=job.id) }}">Edit requirements</a>
+          <form action="{{ url_for('extract_requirements', job_id=job.id) }}" method="post">
+            <button type="submit" class="secondary">Extract requirements</button>
+          </form>
+        </div>
+
+        <details class="excerpt">
+          <summary>View original posting</summary>
+          {% if job.source_url %}<p class="hint">{{ job.source_url }}</p>{% endif %}
           <div class="excerpt-text">{{ job.description }}</div>
-            <form action="/jobs/{{ job.id }}/extract" method="post">
-          <button type="submit">Extract requirements</button>
-        </form>
         </details>
-      {% else %}
-        <p>No postings saved yet.</p>
-      {% endfor %}
-    </section>
-  </main>
-</body>
-</html>
+      </article>
+    {% else %}
+      <div class="card empty">
+        <h3>No postings yet</h3>
+        <p>Paste a job description in the form to get started.</p>
+      </div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

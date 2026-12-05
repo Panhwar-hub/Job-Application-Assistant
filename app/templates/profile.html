@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% set active_nav = "profile" %}
+{% block title %}Candidate profile{% endblock %}
+{% block content %}
+    <header class="heading">
+      <h1>Candidate profile</h1>
+      <p>Review the facts used to tailor your applications.</p>
+    </header>
+    {% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
+    <section class="profile-list" aria-label="Profile facts">
+      {% if facts %}
+        {% for fact in facts %}
+          <article class="card profile-fact">
+            <p class="hint">Source <a href="{{ url_for('document_view', document_id=fact.document_id) }}#excerpt-{{ fact.section_number }}">{{ fact.document_name }}</a></p>
+            <form action="{{ url_for('edit_fact', fact_id=fact.id) }}" method="post">
+              <label for="kind-{{ fact.id }}">Category</label>
+              <select id="kind-{{ fact.id }}" name="category">
+                {% for category in fact_categories %}
+                  <option {% if category == fact.category %}selected{% endif %}>{{ category }}</option>
+                {% endfor %}
+              </select>
+              <label for="statement-{{ fact.id }}">Statement</label>
+              <textarea id="statement-{{ fact.id }}" name="statement" rows="2" maxlength="600" required>{{ fact.statement }}</textarea>
+              <button type="submit" class="secondary">Save changes</button>
+              <button type="submit" class="quiet-action remove" formaction="{{ url_for('remove_fact', fact_id=fact.id) }}" formnovalidate>Remove fact</button>
+            </form>
+          </article>
+        {% endfor %}
+      {% else %}
+        <div class="card empty">
+          <h2>No profile facts yet</h2>
+          <p>Open a document to add facts or review AI suggestions.</p>
+          <a class="button secondary" href="{{ url_for('vault') }}">Open document vault</a>
+        </div>
+      {% endif %}
+    </section>
+{% endblock %}

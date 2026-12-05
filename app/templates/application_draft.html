@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% set active_nav = "jobs" %}
+{% block title %}Application draft{% endblock %}
+{% block content %}
+<header class="heading">
+  <a class="back-link" href="{{ url_for('jobs_page') }}">All job postings</a>
+  <h1>Application draft</h1>
+  <p>{{ job.title }} · {{ job.organization }}</p>
+</header>
+
+<div class="draft-layout">
+  <section class="card draft" aria-labelledby="cv-title">
+    <h2 id="cv-title">CV draft</h2>
+    <p class="hint">[Your name] · [Your contact details]</p>
+    {% for category, statements in cv_sections.items() %}
+      <div class="draft-section">
+        <h3>{{ category }}</h3>
+        <ul>
+          {% for statement in statements %}<li>{{ statement }}</li>{% endfor %}
+        </ul>
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="card draft" aria-labelledby="letter-title">
+    <h2 id="letter-title">Cover letter draft</h2>
+    <div class="letter">{{ cover_letter }}</div>
+
+    <details class="excerpt">
+      <summary>Profile facts referenced by the model</summary>
+      <ul>
+        {% for statement in letter_facts %}<li>{{ statement }}</li>{% endfor %}
+      </ul>
+    </details>
+  </section>
+</div>
+{% endblock %}

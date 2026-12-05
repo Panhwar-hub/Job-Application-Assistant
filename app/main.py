@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from .ai import FACT_CATEGORIES, extract_job_requirements, suggest_facts
+from .ai import FACT_CATEGORIES, draft_application, extract_job_requirements, suggest_facts
 from .db import database, get_document, initialize
 from .documents import DocumentError, extract_sections
 
@@ -72,18 +72,13 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
             active = get_document(connection, active_id) if active_id else None
             if document_id is not None and active is None:
                 raise HTTPException(404, "Document not found.")
-            facts = connection.execute(
-                """SELECT facts.*, documents.name AS document_name
-                   FROM facts JOIN documents ON documents.id = facts.document_id
-                   ORDER BY facts.category, facts.id"""
-            ).fetchall()
         # The dictionary is the template context. Jinja uses its values in vault.html
         # and generates the HTML that the browser displays.
         return templates.TemplateResponse(
             request,
             "vault.html",
             {
-                "documents": documents, "active": active, "facts": facts,
+                "documents": documents, "active": active,
                 "document_categories": DOCUMENT_CATEGORIES, "fact_categories": FACT_CATEGORIES,
                 "error": error, "suggestions": suggestions, "model": model,
             },
@@ -93,6 +88,23 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
     @app.get("/")
     def vault(request: Request):
         return render(request)
+
+    def render_profile(request: Request, *, error: str = "", status_code: int = 200):
+        with database(db_path) as connection:
+            facts = connection.execute(
+                """SELECT facts.*, documents.name AS document_name
+                   FROM facts JOIN documents ON documents.id = facts.document_id
+                   ORDER BY facts.category, facts.id"""
+            ).fetchall()
+        return templates.TemplateResponse(
+            request, "profile.html",
+            {"facts": facts, "fact_categories": FACT_CATEGORIES, "error": error},
+            status_code=status_code,
+        )
+
+    @app.get("/profile")
+    def profile_page(request: Request):
+        return render_profile(request)
 
     # A path parameter comes from the URL. FastAPI parses document_id as an integer,
     # and render uses it to select the document or return 404 if it is missing.
@@ -194,7 +206,7 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
                 "INSERT INTO facts (document_id, section_number, category, statement) VALUES (?, ?, ?, ?)",
                 (document_id, section_number, category, statement),
             )
-        return RedirectResponse(f"/documents/{document_id}#profile", status_code=303)
+        return RedirectResponse(str(request.url_for("profile_page")), status_code=303)
 
     # The review form submits repeated fields as lists. Each checkbox value is the
     # index of one suggestion across the section, category and statement lists.
@@ -230,7 +242,7 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
                 "INSERT INTO facts (document_id, section_number, category, statement) VALUES (?, ?, ?, ?)",
                 facts,
             )
-        return RedirectResponse(f"/documents/{document_id}#profile", status_code=303)
+        return RedirectResponse(str(request.url_for("profile_page")), status_code=303)
 
     # Use the fact ID to update its category and statement while retaining its source.
     @app.post("/facts/{fact_id}")
@@ -240,43 +252,49 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
             fact = connection.execute("SELECT document_id FROM facts WHERE id = ?", (fact_id,)).fetchone()
             if fact is None:
                 raise HTTPException(404, "Profile fact not found.")
-            document_id = fact["document_id"]
             if category not in FACT_CATEGORIES or not 1 <= len(statement) <= 600:
-                return render(request, document_id, error="Choose a category and enter a fact up to 600 characters.", status_code=400)
+                return render_profile(request, error="Choose a category and enter a fact up to 600 characters.", status_code=400)
             connection.execute(
                 "UPDATE facts SET category = ?, statement = ? WHERE id = ?", (category, statement, fact_id)
             )
-        return RedirectResponse(f"/documents/{document_id}#profile", status_code=303)
+        return RedirectResponse(str(request.url_for("profile_page")), status_code=303)
 
     # Delete the selected profile fact. The source document lives in a separate row.
     @app.post("/facts/{fact_id}/remove")
-    def remove_fact(fact_id: int):
+    def remove_fact(request: Request, fact_id: int):
         with database(db_path) as connection:
             fact = connection.execute("SELECT document_id FROM facts WHERE id = ?", (fact_id,)).fetchone()
             if fact is None:
                 raise HTTPException(404, "Profile fact not found.")
             connection.execute("DELETE FROM facts WHERE id = ?", (fact_id,))
-        return RedirectResponse(f"/documents/{fact['document_id']}#profile", status_code=303)
+        return RedirectResponse(str(request.url_for("profile_page")), status_code=303)
 
-    @app.get("/jobs")
-    def jobs_page(request: Request):
+    def render_jobs(request: Request, *, error: str = "", status_code: int = 200):
         with database(db_path) as connection:
             jobs = connection.execute(
                 """
-                SELECT id, title, organization, source_url, description
+                SELECT jobs.id, title, organization, source_url, description,
+                       job_requirements.job_id AS reviewed_job_id, job_requirements.deadline
                 FROM jobs
-                ORDER BY id DESC
+                LEFT JOIN job_requirements ON job_requirements.job_id = jobs.id
+                ORDER BY jobs.id DESC
                 """
             ).fetchall()
 
         return templates.TemplateResponse(
             request,
             "jobs.html",
-            {"jobs": jobs},
+            {"jobs": jobs, "error": error},
+            status_code=status_code,
         )
+
+    @app.get("/jobs")
+    def jobs_page(request: Request):
+        return render_jobs(request)
 
     @app.post("/jobs")
     def save_job(
+        request: Request,
         title: str = Form(),
         organization: str = Form(),
         description: str = Form(),
@@ -287,9 +305,8 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
         description = description.strip()
 
         if not title or not organization or not description:
-            raise HTTPException(
-                status_code=400,
-                detail="Enter a job title, organization, and description.",
+            return render_jobs(
+                request, error="Enter a job title, organization, and description.", status_code=400,
             )
 
         with database(db_path) as connection:
@@ -316,23 +333,140 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
             raise HTTPException(status_code=404, detail="Job posting not found.")
 
         if not model:
-            raise HTTPException(
-                status_code=400,
-                detail="Start the app with JOB_ASSISTANT_MODEL set.",
-            )
+            return render_jobs(request, error="Start the app with JOB_ASSISTANT_MODEL set.", status_code=400)
 
         try:
             requirements = extract_job_requirements(model, job["description"])
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-            raise HTTPException(
-                status_code=503,
-                detail="Could not extract requirements. Check that Ollama is running.",
-            ) from exc
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return render_jobs(
+                request, error="Could not extract requirements. Check Ollama and try again.", status_code=503,
+            )
 
         return templates.TemplateResponse(
             request,
             "job_requirements.html",
-            {"job": job, "requirements": requirements},
+            {
+                "job": job,
+                "requirements": {
+                    "deadline": requirements.deadline,
+                    "required_documents": "\n".join(requirements.required_documents),
+                    "submission_instructions": "\n".join(
+                        requirements.submission_instructions
+                    ),
+                },
+            },
+        )
+
+
+    @app.get("/jobs/{job_id}/requirements")
+    def edit_job_requirements(request: Request, job_id: int):
+        with database(db_path) as connection:
+            row = connection.execute(
+                """
+                SELECT jobs.id, jobs.title, job_requirements.deadline,
+                       job_requirements.required_documents,
+                       job_requirements.submission_instructions
+                FROM jobs
+                LEFT JOIN job_requirements
+                    ON job_requirements.job_id = jobs.id
+                WHERE jobs.id = ?
+                """,
+                (job_id,),
+            ).fetchone()
+
+        if row is None:
+            raise HTTPException(status_code=404, detail="Job posting not found.")
+
+        return templates.TemplateResponse(
+            request,
+            "job_requirements.html",
+            {"job": row, "requirements": row},
+        )
+
+    @app.post("/jobs/{job_id}/requirements")
+    def save_job_requirements(
+        job_id: int,
+        deadline: str = Form(""),
+        required_documents: str = Form(""),
+        submission_instructions: str = Form(""),
+    ):
+        with database(db_path) as connection:
+            job = connection.execute(
+                "SELECT id FROM jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+            if job is None:
+                raise HTTPException(status_code=404, detail="Job posting not found.")
+
+            connection.execute(
+                """
+                INSERT INTO job_requirements (
+                    job_id, deadline, required_documents, submission_instructions
+                )
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(job_id) DO UPDATE SET
+                    deadline = excluded.deadline,
+                    required_documents = excluded.required_documents,
+                    submission_instructions = excluded.submission_instructions
+                """,
+                (
+                    job_id,
+                    deadline.strip(),
+                    required_documents.strip(),
+                    submission_instructions.strip(),
+                ),
+            )
+
+        return RedirectResponse(f"/jobs/{job_id}/requirements", status_code=303)
+
+    # Read the saved posting and the approved facts before making the model call.
+    @app.post("/jobs/{job_id}/draft")
+    def draft_job_application(request: Request, job_id: int):
+        with database(db_path) as connection:
+            job = connection.execute(
+                "SELECT id, title, organization, description FROM jobs WHERE id = ?",
+                (job_id,),
+            ).fetchone()
+            if job is None:
+                raise HTTPException(status_code=404, detail="Job posting not found.")
+            facts = [
+                dict(row) for row in connection.execute(
+                    "SELECT id, category, statement FROM facts ORDER BY id"
+                )
+            ]
+
+        if not facts:
+            return render_jobs(
+                request, error="Add at least one profile fact from the document vault before drafting.",
+                status_code=400,
+            )
+        if not model:
+            return render_jobs(request, error="Start the app with JOB_ASSISTANT_MODEL set.", status_code=400)
+
+        try:
+            draft = draft_application(model, dict(job), facts)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return render_jobs(
+                request, error="Could not generate the draft. Check Ollama and try again.", status_code=503,
+            )
+
+        # The CV uses the selected facts verbatim. Keep their order within each section.
+        facts_by_id = {fact["id"]: fact for fact in facts}
+        cv_sections = {}
+        for fact_id in dict.fromkeys(draft.cv_fact_ids):
+            fact = facts_by_id[fact_id]
+            cv_sections.setdefault(fact["category"], []).append(fact["statement"])
+
+        letter_facts = [
+            facts_by_id[fact_id]["statement"]
+            for fact_id in dict.fromkeys(draft.cover_letter_fact_ids)
+        ]
+        return templates.TemplateResponse(
+            request,
+            "application_draft.html",
+            {
+                "job": job, "cv_sections": cv_sections,
+                "cover_letter": draft.cover_letter, "letter_facts": letter_facts,
+            },
         )
 
     return app

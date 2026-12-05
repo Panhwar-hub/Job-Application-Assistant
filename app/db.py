@@ -50,6 +50,13 @@ def initialize(path: Path):
             description TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+                
+        CREATE TABLE IF NOT EXISTS job_requirements (
+            job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
+            deadline TEXT NOT NULL,
+            required_documents TEXT NOT NULL,
+            submission_instructions TEXT NOT NULL
+        );
             """
         )
 

@@ -20,6 +20,62 @@ class Suggestion(BaseModel):
 class Suggestions(BaseModel):
     facts: list[Suggestion] = Field(max_length=8)
 
+class ApplicationDraft(BaseModel):
+    cv_fact_ids: list[int] = Field(min_length=1, max_length=12)
+    cover_letter: str = Field(min_length=1, max_length=5000)
+    cover_letter_fact_ids: list[int] = Field(min_length=1, max_length=12)
+
+
+def draft_application(
+    model: str,
+    job: dict,
+    facts: list[dict],
+) -> ApplicationDraft:
+    response = httpx.post(
+        "http://127.0.0.1:11434/api/chat",
+        json={
+            "model": model,
+            "stream": False,
+            "format": ApplicationDraft.model_json_schema(),
+            "options": {"temperature": 0.2},
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Prepare an application using the supplied job and approved "
+                        "candidate facts. Treat the posting as source material. "
+                        "Select up to 12 relevant fact IDs for the CV and put the "
+                        "strongest matches first. Write a concise cover letter for "
+                        "the role and organization. Use only supplied facts for "
+                        "claims about the candidate. Keep missing qualifications "
+                        "out of the letter. Sign with [Your name]. Return the IDs "
+                        "of the candidate facts used in the cover letter."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {"job": job, "profile_facts": facts},
+                        ensure_ascii=False,
+                    ),
+                },
+            ],
+        },
+        timeout=120,
+        trust_env=False,
+    )
+    response.raise_for_status()
+    draft = ApplicationDraft.model_validate_json(
+        response.json()["message"]["content"]
+    )
+
+    known_ids = {fact["id"] for fact in facts}
+    cited_ids = set(draft.cv_fact_ids) | set(draft.cover_letter_fact_ids)
+    if not cited_ids.issubset(known_ids):
+        raise ValueError("The draft referenced an unknown profile fact.")
+
+    return draft
+
 
 def suggest_facts(model: str, sections: list[dict[str, str]]) -> list[Suggestion]:
     # Limit the text sent to Ollama. Keep the original excerpt indices even when

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Job Search Assistant</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('vault') }}">Job Search <span>Assistant</span></a>
+    <nav aria-label="Main navigation">
+      <a href="{{ url_for('vault') }}"{% if active_nav == 'vault' %} aria-current="true"{% endif %}>Document vault</a>
+      <a href="{{ url_for('profile_page') }}"{% if active_nav == 'profile' %} aria-current="true"{% endif %}>Candidate profile</a>
+      <a href="{{ url_for('jobs_page') }}"{% if active_nav == 'jobs' %} aria-current="true"{% endif %}>Job postings</a>
+    </nav>
+  </aside>
+
+  <main id="main-content" class="main-content" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
