@@ -51,19 +51,26 @@
 
         {% if job.deadline %}<p class="deadline"><strong>Deadline</strong> {{ job.deadline }}</p>{% endif %}
 
+        {% if job.matched_terms %}<p class="hint">Matched terms · {{ job.matched_terms }}</p>{% endif %}
         <div class="actions">
+          {% if job.application_state %}
+          <a class="button" href="{{ url_for('application_page', job_id=job.id) }}">Open application package</a>
+          {% else %}
           <form action="{{ url_for('draft_job_application', job_id=job.id) }}" method="post">
             <button type="submit">Draft CV and cover letter</button>
           </form>
+          {% endif %}
+          {% if job.application_state not in ('sending', 'send_unknown', 'submitted') %}
           <a class="button secondary" href="{{ url_for('edit_job_requirements', job_id=job.id) }}">Edit requirements</a>
           <form action="{{ url_for('extract_requirements', job_id=job.id) }}" method="post">
             <button type="submit" class="secondary">Extract requirements</button>
           </form>
+          {% endif %}
         </div>
 
         <details class="excerpt">
           <summary>View original posting</summary>
-          {% if job.source_url %}<p class="hint">{{ job.source_url }}</p>{% endif %}
+          {% if job.posting_link %}<p><a href="{{ job.posting_link }}" target="_blank" rel="noopener noreferrer">Open original listing</a></p>{% endif %}
           <div class="excerpt-text">{{ job.description }}</div>
         </details>
       </article>

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% set active_nav = "inbox" %}
+{% block title %}Review inbox{% endblock %}
+{% block content %}
+<header class="heading">
+  <h1>Review inbox</h1>
+  <p>Open prepared applications in deadline order.</p>
+</header>
+<div class="job-list">
+  {% for item in delivery_checks %}
+    <article class="card">
+      <h2>{{ item.title }}</h2><p>{{ item.organization }} · Email delivery needs checking</p>
+      <a class="button secondary" href="{{ url_for('application_page', job_id=item.id) }}">Check delivery</a>
+    </article>
+  {% endfor %}
+  {% for item in items %}
+    <article class="card">
+      <div class="section-header">
+        <div><h2>{{ item.title }}</h2><p class="hint">{{ item.organization }}</p></div>
+        <span class="status{% if item.expired %} status-expired{% endif %}">{{ "Past deadline" if item.expired else "Deadline" if item.due else "Check deadline" }}</span>
+      </div>
+      {% if item.deadline %}<p>{{ item.deadline }}</p>{% endif %}
+      <a class="button" href="{{ url_for('application_page', job_id=item.id) }}">Review application</a>
+    </article>
+  {% else %}
+    {% if not delivery_checks %}<section class="card"><h2>No applications waiting</h2><p>Draft an application from a saved posting or run discovery.</p>
+      <a class="button secondary" href="{{ url_for('jobs_page') }}">Open job postings</a></section>{% endif %}
+  {% endfor %}
+</div>
+{% endblock %}

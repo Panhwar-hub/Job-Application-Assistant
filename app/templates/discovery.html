@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% set active_nav = "discovery" %}
+{% block title %}Job discovery{% endblock %}
+{% block content %}
+<header class="heading">
+  <h1>Job discovery</h1>
+  <p>Choose your sources and search terms. Matching postings can be prepared for your review.</p>
+</header>
+{% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
+{% if notice %}<p role="status" class="notice">{{ notice }}</p>{% endif %}
+
+<div class="draft-layout">
+  <section class="card">
+    <h2>Search profile</h2>
+    <div class="actions">
+      <form action="{{ url_for('suggest_profile') }}" method="post">
+        <button type="submit" class="secondary">Suggest summary and keywords</button>
+      </form>
+    </div>
+    <form action="{{ url_for('save_search_profile') }}" method="post">
+      <label for="name">Name for application documents</label>
+      <input id="name" name="name" value="{{ settings.name }}">
+      <label for="contact">Contact details</label>
+      <input id="contact" name="contact" value="{{ settings.contact }}">
+      <label for="summary">Profile summary</label>
+      <textarea id="summary" name="summary" rows="4">{{ settings.summary }}</textarea>
+      <label for="search_terms">Search terms</label>
+      <textarea id="search_terms" name="search_terms" rows="4" aria-describedby="search-terms-help">{{ settings.search_terms }}</textarea>
+      <p id="search-terms-help" class="hint">Enter one role or skill phrase per line. Blank uses keywords from your approved profile facts.</p>
+      <label for="location">Location filter <span class="optional">(optional)</span></label>
+      <input id="location" name="location" value="{{ settings.location }}">
+      <button type="submit">Save search profile</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Hiring sources</h2>
+    <form action="{{ url_for('add_source') }}" method="post">
+      <label for="kind">Source type</label>
+      <select id="kind" name="kind">{% for kind in kinds %}<option>{{ kind }}</option>{% endfor %}</select>
+      <label for="organization">Employer or source name</label>
+      <input id="organization" name="organization" required>
+      <label for="board">Employer board slug or manual search URL</label>
+      <input id="board" name="board" required aria-describedby="board-help">
+      <p id="board-help" class="hint">For Greenhouse and Lever, use the employer slug in the board URL. For LinkedIn, Indeed, HiringCafe, and other sites, paste a search or careers URL to open manually.</p>
+      <button type="submit">Add source</button>
+    </form>
+
+    {% for source in sources %}
+      <article class="excerpt">
+        <div class="section-header">
+          <div><h3>{{ source.organization }}</h3><p class="hint">{{ source.kind }} · {{ "Active" if source.enabled else "Paused" }}</p></div>
+        </div>
+        <div class="actions">
+          {% if source.link %}<a class="button secondary" href="{{ source.link }}" target="_blank" rel="noopener noreferrer">Open search</a>{% endif %}
+          <form action="{{ url_for('toggle_source', source_id=source.id) }}" method="post">
+            <button type="submit" class="secondary">{{ "Pause" if source.enabled else "Enable" }}</button>
+          </form>
+        </div>
+      </article>
+    {% endfor %}
+  </section>
+</div>
+
+<section class="card review-overview">
+  <h2>Search runs</h2>
+  <p>Automatic search {{ "runs every " ~ interval ~ " minutes while this app is running." if interval else "is paused." }}</p>
+  <div class="actions">
+    <form action="{{ url_for('run_discovery') }}" method="post">
+      <button type="submit" {% if running %}disabled{% endif %}>{{ "Search running" if running else "Run search now" }}</button>
+    </form>
+    <a class="button secondary" href="{{ url_for('discovery_page') }}">Refresh results</a>
+    <a class="button secondary" href="{{ url_for('jobs_page') }}">Open saved postings</a>
+  </div>
+  {% for run in runs %}
+    <details class="excerpt" {% if loop.first %}open{% endif %}>
+      <summary>{{ run.started_at }} UTC · {{ "Finished" if run.finished_at else "In progress or interrupted" }}</summary>
+      <div class="excerpt-text">{{ run.report or "Refresh to check for results." }}</div>
+    </details>
+  {% endfor %}
+</section>
+{% endblock %}

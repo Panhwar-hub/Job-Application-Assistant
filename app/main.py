@@ -12,9 +12,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from .ai import FACT_CATEGORIES, draft_application, extract_job_requirements, suggest_facts
+from .ai import FACT_CATEGORIES, extract_job_requirements, suggest_facts
 from .db import database, get_document, initialize
 from .documents import DocumentError, extract_sections
+from .discovery import Discovery
+from .workspace import workspace_router
+from .workflow import web_url
 
 # __file__ locates this module on disk so templates and static files can be found
 # even if Uvicorn starts from a different directory.
@@ -26,13 +29,18 @@ templates = Jinja2Templates(directory=APP_DIR / "templates")
 
 # An app factory builds the web app with a database path and optional model.
 # Passing these in also lets tests use a separate database.
-def create_app(db_path: Path, model: str = "") -> FastAPI:
+def create_app(db_path: Path, model: str = "", schedule_minutes: int = 0) -> FastAPI:
+    discovery = Discovery(db_path, model)
     # FastAPI runs the lifespan code before yield at startup. Create the tables
     # before the first HTTP request can try to use them.
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         initialize(db_path)
-        yield
+        discovery.schedule(schedule_minutes)
+        try:
+            yield
+        finally:
+            discovery.stop_event.set()
 
     app = FastAPI(title="Job Search Assistant", lifespan=lifespan)
     # TrustedHostMiddleware checks that the request targets a local hostname.
@@ -274,9 +282,12 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
             jobs = connection.execute(
                 """
                 SELECT jobs.id, title, organization, source_url, description,
-                       job_requirements.job_id AS reviewed_job_id, job_requirements.deadline
+                       job_requirements.job_id AS reviewed_job_id, job_requirements.deadline,
+                       applications.state AS application_state,
+                       (SELECT matched_terms FROM imported_jobs WHERE imported_jobs.job_id = jobs.id LIMIT 1) AS matched_terms
                 FROM jobs
                 LEFT JOIN job_requirements ON job_requirements.job_id = jobs.id
+                LEFT JOIN applications ON applications.job_id = jobs.id
                 ORDER BY jobs.id DESC
                 """
             ).fetchall()
@@ -284,7 +295,7 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
         return templates.TemplateResponse(
             request,
             "jobs.html",
-            {"jobs": jobs, "error": error},
+            {"jobs": [{**dict(job), "posting_link": web_url(job["source_url"])} for job in jobs], "error": error},
             status_code=status_code,
         )
 
@@ -385,17 +396,25 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
 
     @app.post("/jobs/{job_id}/requirements")
     def save_job_requirements(
+        request: Request,
         job_id: int,
         deadline: str = Form(""),
         required_documents: str = Form(""),
         submission_instructions: str = Form(""),
     ):
         with database(db_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
             job = connection.execute(
                 "SELECT id FROM jobs WHERE id = ?", (job_id,)
             ).fetchone()
             if job is None:
                 raise HTTPException(status_code=404, detail="Job posting not found.")
+
+            application = connection.execute(
+                "SELECT state FROM applications WHERE job_id = ?", (job_id,),
+            ).fetchone()
+            if application and application["state"] in {"sending", "send_unknown", "submitted"}:
+                return render_jobs(request, error="Submission details are locked for this application.", status_code=409)
 
             connection.execute(
                 """
@@ -416,62 +435,25 @@ def create_app(db_path: Path, model: str = "") -> FastAPI:
                 ),
             )
 
+            # Requirements are part of what the user reviews. Changing them invalidates
+            # any earlier approval and stale browser forms for that package.
+            connection.execute(
+                """UPDATE applications SET state = 'review', revision = revision + 1
+                   WHERE job_id = ? AND state IN ('review', 'approved')""",
+                (job_id,),
+            )
+
         return RedirectResponse(f"/jobs/{job_id}/requirements", status_code=303)
 
-    # Read the saved posting and the approved facts before making the model call.
-    @app.post("/jobs/{job_id}/draft")
-    def draft_job_application(request: Request, job_id: int):
-        with database(db_path) as connection:
-            job = connection.execute(
-                "SELECT id, title, organization, description FROM jobs WHERE id = ?",
-                (job_id,),
-            ).fetchone()
-            if job is None:
-                raise HTTPException(status_code=404, detail="Job posting not found.")
-            facts = [
-                dict(row) for row in connection.execute(
-                    "SELECT id, category, statement FROM facts ORDER BY id"
-                )
-            ]
-
-        if not facts:
-            return render_jobs(
-                request, error="Add at least one profile fact from the document vault before drafting.",
-                status_code=400,
-            )
-        if not model:
-            return render_jobs(request, error="Start the app with JOB_ASSISTANT_MODEL set.", status_code=400)
-
-        try:
-            draft = draft_application(model, dict(job), facts)
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
-            return render_jobs(
-                request, error="Could not generate the draft. Check Ollama and try again.", status_code=503,
-            )
-
-        # The CV uses the selected facts verbatim. Keep their order within each section.
-        facts_by_id = {fact["id"]: fact for fact in facts}
-        cv_sections = {}
-        for fact_id in dict.fromkeys(draft.cv_fact_ids):
-            fact = facts_by_id[fact_id]
-            cv_sections.setdefault(fact["category"], []).append(fact["statement"])
-
-        letter_facts = [
-            facts_by_id[fact_id]["statement"]
-            for fact_id in dict.fromkeys(draft.cover_letter_fact_ids)
-        ]
-        return templates.TemplateResponse(
-            request,
-            "application_draft.html",
-            {
-                "job": job, "cv_sections": cv_sections,
-                "cover_letter": draft.cover_letter, "letter_facts": letter_facts,
-            },
-        )
-
+    # Register the application workflow routes on the same FastAPI server and database.
+    app.include_router(workspace_router(db_path, model, templates, discovery, schedule_minutes))
     return app
 
 
 # Uvicorn's app.main:app imports this object. JOB_ASSISTANT_MODEL is an
 # environment variable naming the installed Ollama model.
-app = create_app(APP_DIR.parent / "data" / "vault.sqlite3", os.environ.get("JOB_ASSISTANT_MODEL", ""))
+app = create_app(
+    APP_DIR.parent / "data" / "vault.sqlite3",
+    os.environ.get("JOB_ASSISTANT_MODEL", ""),
+    int(os.environ.get("JOB_ASSISTANT_SEARCH_MINUTES", "1440")),
+)

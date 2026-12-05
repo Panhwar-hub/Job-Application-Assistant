@@ -141,3 +141,15 @@ button { cursor: pointer; }
   .workspace, .jobs-workspace, .pair { grid-template-columns: 1fr; }
   .main-content { padding-inline: 1rem; }
 }
+
+.review-overview { margin-top: 1.15rem; }
+.heading + .review-overview { margin-top: 0; }
+.review-overview > .draft-layout { margin-top: .75rem; }
+.document-editor { border: 0; margin: 1.15rem 0 0; min-width: 0; padding: 0; }
+.document-editor h2 label { margin: 0 0 .6rem; font-size: inherit; }
+.document-editor textarea { line-height: 1.55; }
+.document-editor :disabled { opacity: 1; background: #f7f6fb; }
+.document-editor summary { cursor: pointer; color: var(--accent-strong); font-weight: 650; }
+.checkbox-label.attachment { display: flex; flex-wrap: wrap; margin-top: .75rem; }
+.status-expired { color: #842d3f; background: #faeaf0; }
+button:disabled { cursor: default; opacity: .63; }

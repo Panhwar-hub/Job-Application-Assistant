@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set active_nav = "tracker" %}
+{% block title %}Application tracker{% endblock %}
+{% block content %}
+<header class="heading">
+  <h1>Application tracker</h1>
+  <p>Review submitted packages, update application status, and keep notes.</p>
+</header>
+<div class="profile-list">
+  {% for item in items %}
+  <article class="card">
+    <div class="section-header">
+      <div><h2>{{ item.title }}</h2><p class="hint">{{ item.organization }}</p></div>
+      <span class="status status-reviewed">{{ item.status }}</span>
+    </div>
+    <p>Submitted via {{ item.channel }} · {{ item.submitted_at }} UTC</p>
+    <form action="{{ url_for('update_tracker', job_id=item.job_id) }}" method="post">
+      <label for="status-{{ item.job_id }}">Status</label>
+      <select id="status-{{ item.job_id }}" name="status">
+        {% for status in statuses %}<option {% if status == item.status %}selected{% endif %}>{{ status }}</option>{% endfor %}
+      </select>
+      <label for="notes-{{ item.job_id }}">Notes</label>
+      <textarea id="notes-{{ item.job_id }}" name="notes" rows="3">{{ item.notes }}</textarea>
+      <div class="actions">
+        <button type="submit">Save status and notes</button>
+        <a class="button secondary" href="{{ url_for('application_page', job_id=item.job_id) }}">View submitted package</a>
+      </div>
+    </form>
+    <details class="excerpt">
+      <summary>Status history</summary>
+      <ul>{% for event in history.get(item.job_id, []) %}<li>{{ event.status }} · {{ event.recorded_at }} UTC</li>{% endfor %}</ul>
+    </details>
+  </article>
+  {% else %}
+    <div class="card empty"><h2>No submissions yet</h2><p>Approved applications appear here once sent or marked submitted.</p>
+      <a class="button secondary" href="{{ url_for('review_inbox') }}">Open review inbox</a></div>
+  {% endfor %}
+</div>
+{% endblock %}

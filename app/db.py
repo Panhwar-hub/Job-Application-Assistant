@@ -43,20 +43,62 @@ def initialize(path: Path):
                 statement TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS jobs (
-            id INTEGER PRIMARY KEY,
-            title TEXT NOT NULL,
-            organization TEXT NOT NULL,
-            source_url TEXT,
-            description TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-                
-        CREATE TABLE IF NOT EXISTS job_requirements (
-            job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
-            deadline TEXT NOT NULL,
-            required_documents TEXT NOT NULL,
-            submission_instructions TEXT NOT NULL
-        );
+                id INTEGER PRIMARY KEY,
+                title TEXT NOT NULL,
+                organization TEXT NOT NULL,
+                source_url TEXT,
+                description TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS job_requirements (
+                job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
+                deadline TEXT NOT NULL,
+                required_documents TEXT NOT NULL,
+                submission_instructions TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS candidate_settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                name TEXT NOT NULL, contact TEXT NOT NULL, summary TEXT NOT NULL,
+                search_terms TEXT NOT NULL, location TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS search_sources (
+                id INTEGER PRIMARY KEY,
+                kind TEXT NOT NULL, organization TEXT NOT NULL, board TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                UNIQUE(kind, board)
+            );
+            CREATE TABLE IF NOT EXISTS imported_jobs (
+                source_key TEXT PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id),
+                matched_terms TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS search_runs (
+                id INTEGER PRIMARY KEY,
+                started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                finished_at TEXT, report TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS preparation_attempts (
+                job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
+                attempted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS applications (
+                job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
+                package TEXT NOT NULL,
+                revision INTEGER NOT NULL DEFAULT 1,
+                state TEXT NOT NULL DEFAULT 'review',
+                saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS submissions (
+                job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
+                package TEXT NOT NULL, channel TEXT NOT NULL,
+                status TEXT NOT NULL, submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                notes TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS tracker_events (
+                id INTEGER PRIMARY KEY,
+                job_id INTEGER NOT NULL REFERENCES submissions(job_id),
+                status TEXT NOT NULL, recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
             """
         )
 

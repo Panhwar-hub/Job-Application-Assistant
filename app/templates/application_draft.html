@@ -1,37 +1,157 @@
 {% extends "base.html" %}
-{% set active_nav = "jobs" %}
-{% block title %}Application draft{% endblock %}
+{% set active_nav = "inbox" %}
+{% block title %}Application package{% endblock %}
 {% block content %}
 <header class="heading">
   <a class="back-link" href="{{ url_for('jobs_page') }}">All job postings</a>
-  <h1>Application draft</h1>
+  <h1>Application package</h1>
   <p>{{ job.title }} · {{ job.organization }}</p>
 </header>
+{% if error %}<p role="alert" class="notice">{{ error }}</p>{% endif %}
 
-<div class="draft-layout">
-  <section class="card draft" aria-labelledby="cv-title">
-    <h2 id="cv-title">CV draft</h2>
-    <p class="hint">[Your name] · [Your contact details]</p>
-    {% for category, statements in cv_sections.items() %}
-      <div class="draft-section">
-        <h3>{{ category }}</h3>
-        <ul>
-          {% for statement in statements %}<li>{{ statement }}</li>{% endfor %}
-        </ul>
-      </div>
-    {% endfor %}
-  </section>
+<section class="card review-overview">
+  <div class="section-header">
+    <h2>Submission requirements</h2>
+    <span class="status{% if application.state in ('approved', 'submitted') %} status-reviewed{% endif %}">
+      {{ {"review": "Needs review", "approved": "Approved", "submitted": "Submitted", "sending": "Check email delivery", "send_unknown": "Check email delivery"}[application.state] }}
+    </span>
+  </div>
+  <p><strong>Deadline</strong> {{ job.deadline or "Check posting" }}</p>
+  <div class="draft-layout">
+    <div><h3>Required documents</h3><div class="excerpt-text">{{ job.required_documents or "Check the original posting." }}</div></div>
+    <div><h3>Instructions</h3><div class="excerpt-text">{{ job.submission_instructions or "Check the original posting." }}</div></div>
+  </div>
+  <div class="actions">
+    {% if application.state in ('review', 'approved') %}
+    <a class="button secondary" href="{{ url_for('edit_job_requirements', job_id=job.id) }}">Edit requirements</a>
+    {% endif %}
+    {% if safe_portal %}
+    <a class="button secondary" href="{{ safe_portal }}" target="_blank" rel="noopener noreferrer">Open application link</a>
+    {% endif %}
+  </div>
+</section>
 
-  <section class="card draft" aria-labelledby="letter-title">
-    <h2 id="letter-title">Cover letter draft</h2>
-    <div class="letter">{{ cover_letter }}</div>
+{% set editable = application.state in ('review', 'approved') %}
+<form action="{{ url_for('save_application', job_id=job.id) }}" method="post">
+  <input type="hidden" name="revision" value="{{ application.revision }}">
+  <fieldset class="document-editor" {% if not editable %}disabled{% endif %}>
+    <div class="draft-layout">
+      <section class="card draft">
+        <h2><label for="cv">CV draft</label></h2>
+        <textarea id="cv" name="cv" rows="16" required>{{ package.cv }}</textarea>
+      </section>
+      <section class="card draft">
+        <h2><label for="letter">Cover or motivation letter</label></h2>
+        <textarea id="letter" name="letter" rows="16" required>{{ package.letter }}</textarea>
+        {% if package.letter_facts %}
+        <details class="excerpt">
+          <summary>Profile facts referenced in the letter</summary>
+          <ul>{% for fact in package.letter_facts %}<li>{{ fact }}</li>{% endfor %}</ul>
+        </details>
+        {% endif %}
+      </section>
+    </div>
 
-    <details class="excerpt">
-      <summary>Profile facts referenced by the model</summary>
-      <ul>
-        {% for statement in letter_facts %}<li>{{ statement }}</li>{% endfor %}
-      </ul>
+    <details class="card review-overview" {% if package.extra_document %}open{% endif %}>
+      <summary>Additional statement or required document</summary>
+      <label for="extra_title">Document title</label>
+      <input id="extra_title" name="extra_title" value="{{ package.extra_title }}">
+      <label for="extra_document">Draft text</label>
+      <textarea id="extra_document" name="extra_document" rows="8">{{ package.extra_document }}</textarea>
     </details>
-  </section>
-</div>
+
+    <div class="draft-layout review-overview">
+      <section class="card">
+        <h2>Portal handoff</h2>
+        <label for="portal_url">Application link</label>
+        <input id="portal_url" name="portal_url" type="url" value="{{ package.portal_url }}">
+        <label for="answers">Answers and information to paste</label>
+        <textarea id="answers" name="answers" rows="10">{{ package.answers }}</textarea>
+      </section>
+      <section class="card">
+        <h2>Email application</h2>
+        <label for="recipient">Recipient</label>
+        <input id="recipient" name="recipient" type="email" value="{{ package.recipient }}">
+        <label for="subject">Subject</label>
+        <input id="subject" name="subject" value="{{ package.subject }}">
+        <label for="email_body">Message</label>
+        <textarea id="email_body" name="email_body" rows="7">{{ package.email_body }}</textarea>
+      </section>
+    </div>
+
+    <section class="card review-overview">
+      <h2>Attach documents from your vault</h2>
+      {% for document in documents %}
+        <label class="checkbox-label attachment">
+          <input type="checkbox" name="attachments" value="{{ document.id }}" {% if document.id in package.attachments %}checked{% endif %}>
+          {{ document.name }} <span class="hint">{{ document.category }}</span>
+        </label>
+      {% else %}
+        <p>No original documents available.</p>
+      {% endfor %}
+    </section>
+  </fieldset>
+  {% if editable %}<button type="submit">Save changes</button>{% endif %}
+</form>
+
+<section class="card review-overview">
+  <h2>Export saved documents</h2>
+  <div class="actions">
+    {% if package.cv %}<a class="button secondary" href="{{ url_for('export_application', job_id=job.id, asset='cv') }}">CV PDF</a>{% endif %}
+    {% if package.letter %}<a class="button secondary" href="{{ url_for('export_application', job_id=job.id, asset='letter') }}">Letter PDF</a>{% endif %}
+    {% if package.extra_document %}<a class="button secondary" href="{{ url_for('export_application', job_id=job.id, asset='extra') }}">Additional PDF</a>{% endif %}
+  </div>
+</section>
+
+<section class="card review-overview">
+  {% if application.state == "review" %}
+    <h2>Approve this revision</h2>
+    <p>Save your changes first. Check the original posting, deadline, required documents, and submission details.</p>
+    <form action="{{ url_for('approve_application', job_id=job.id) }}" method="post">
+      <input type="hidden" name="revision" value="{{ application.revision }}">
+      <label class="checkbox-label attachment"><input type="checkbox" name="checked" value="true" required>I reviewed the saved documents and submission details.</label>
+      <br><button type="submit">Approve package</button>
+    </form>
+  {% elif application.state in ("approved", "submitted") %}
+    <h2>{{ "Submitted package" if application.state == "submitted" else "Submit the approved package" }}</h2>
+    <div class="actions">
+      <a class="button secondary" href="{{ url_for('export_application', job_id=job.id, asset='bundle') }}">Download package ZIP</a>
+      {% if package.recipient and package.subject and package.email_body %}
+      <a class="button secondary" href="{{ url_for('export_application', job_id=job.id, asset='email') }}">Download email draft</a>
+      {% endif %}
+      {% if application.state == "approved" and smtp_available and package.recipient %}
+      <form action="{{ url_for('send_application_email', job_id=job.id) }}" method="post">
+        <input type="hidden" name="revision" value="{{ application.revision }}">
+        <button type="submit">Send approved email to {{ package.recipient }}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if application.state == "approved" %}
+    <form action="{{ url_for('mark_submitted', job_id=job.id) }}" method="post">
+      <input type="hidden" name="revision" value="{{ application.revision }}">
+      <label for="channel">How you submitted it</label>
+      <select id="channel" name="channel" required>
+        <option value="">Choose method</option><option>Portal</option><option>Email</option><option>Other</option>
+      </select>
+      <button type="submit" class="secondary">Mark submitted</button>
+    </form>
+    {% else %}
+      <p><a href="{{ url_for('tracker_page') }}">Open application tracker</a></p>
+    {% endif %}
+  {% else %}
+    <h2>Verify email delivery</h2>
+    <p>Check your mail account for the original send before recording submission or returning the package to review.</p>
+    <div class="actions">
+      <form action="{{ url_for('mark_submitted', job_id=job.id) }}" method="post">
+        <input type="hidden" name="revision" value="{{ application.revision }}">
+        <input type="hidden" name="channel" value="Email">
+        <button type="submit">I confirmed it was sent</button>
+      </form>
+      <form action="{{ url_for('reset_send', job_id=job.id) }}" method="post">
+        <label class="checkbox-label"><input type="checkbox" name="confirmed" value="true" required>I confirmed it was never sent</label>
+        <button type="submit" class="secondary">Return to review</button>
+      </form>
+    </div>
+  {% endif %}
+</section>
 {% endblock %}

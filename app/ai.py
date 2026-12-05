@@ -20,10 +20,15 @@ class Suggestion(BaseModel):
 class Suggestions(BaseModel):
     facts: list[Suggestion] = Field(max_length=8)
 
+
+# Drafts cite approved fact IDs so Python can reject references outside the profile.
 class ApplicationDraft(BaseModel):
     cv_fact_ids: list[int] = Field(min_length=1, max_length=12)
     cover_letter: str = Field(min_length=1, max_length=5000)
     cover_letter_fact_ids: list[int] = Field(min_length=1, max_length=12)
+    portal_answers: str = Field(default="", max_length=6000)
+    extra_title: str = Field(default="", max_length=140)
+    extra_document: str = Field(default="", max_length=10000)
 
 
 def draft_application(
@@ -49,7 +54,10 @@ def draft_application(
                         "the role and organization. Use only supplied facts for "
                         "claims about the candidate. Keep missing qualifications "
                         "out of the letter. Sign with [Your name]. Return the IDs "
-                        "of the candidate facts used in the cover letter."
+                        "of the candidate facts used in the cover letter. Draft portal answers "
+                        "if the posting lists application questions. Leave unknown details to review. "
+                        "If a separate written statement is explicitly requested, draft it from "
+                        "the same facts and give it a title. Otherwise leave the extra fields blank."
                     ),
                 },
                 {
@@ -133,6 +141,7 @@ def suggest_facts(model: str, sections: list[dict[str, str]]) -> list[Suggestion
         and " ".join(fact.quote.split()) in " ".join(excerpts.get(fact.section_number, "").split())
     ]
 
+# Keep the original deadline wording and represent a missing date explicitly.
 class JobRequirements(BaseModel):
     deadline: str | None = Field(
         description="A verbatim quote stating the application deadline, or null."
@@ -195,3 +204,28 @@ def extract_job_requirements(model: str, posting: str) -> JobRequirements:
             quote for quote in result.submission_instructions if appears_in_posting(quote)
         ],
     )
+class SearchProfile(BaseModel):
+    summary: str = Field(max_length=1500)
+    terms: list[str] = Field(max_length=12)
+
+
+def suggest_search_profile(model: str, facts: list[dict]) -> SearchProfile:
+    # Ollama drafts a summary and short search phrases from approved facts only.
+    response = httpx.post(
+        "http://127.0.0.1:11434/api/chat",
+        json={
+            "model": model, "stream": False, "format": SearchProfile.model_json_schema(),
+            "options": {"temperature": 0},
+            "messages": [
+                {"role": "system", "content": (
+                    "Summarize the candidate's approved facts. Suggest short job title and skill "
+                    "search phrases based on those facts. Return summary and terms."
+                )},
+                {"role": "user", "content": json.dumps(facts, ensure_ascii=False)},
+            ],
+        },
+        timeout=120,
+        trust_env=False,
+    )
+    response.raise_for_status()
+    return SearchProfile.model_validate_json(response.json()["message"]["content"])

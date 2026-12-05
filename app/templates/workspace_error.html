@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% set active_nav = "jobs" %}
+{% block title %}Application preparation{% endblock %}
+{% block content %}
+<header class="heading"><h1>Application preparation</h1></header>
+<p role="alert" class="notice">{{ error }}</p>
+<div class="actions">
+  <a class="button secondary" href="{{ url_for('jobs_page') }}">Back to job postings</a>
+  <a class="button secondary" href="{{ url_for('profile_page') }}">Open candidate profile</a>
+</div>
+{% endblock %}

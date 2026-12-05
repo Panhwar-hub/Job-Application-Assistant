@@ -13,7 +13,10 @@
     <nav aria-label="Main navigation">
       <a href="{{ url_for('vault') }}"{% if active_nav == 'vault' %} aria-current="true"{% endif %}>Document vault</a>
       <a href="{{ url_for('profile_page') }}"{% if active_nav == 'profile' %} aria-current="true"{% endif %}>Candidate profile</a>
+      <a href="{{ url_for('discovery_page') }}"{% if active_nav == 'discovery' %} aria-current="true"{% endif %}>Discover jobs</a>
       <a href="{{ url_for('jobs_page') }}"{% if active_nav == 'jobs' %} aria-current="true"{% endif %}>Job postings</a>
+      <a href="{{ url_for('review_inbox') }}"{% if active_nav == 'inbox' %} aria-current="true"{% endif %}>Review inbox</a>
+      <a href="{{ url_for('tracker_page') }}"{% if active_nav == 'tracker' %} aria-current="true"{% endif %}>Application tracker</a>
     </nav>
   </aside>
 
