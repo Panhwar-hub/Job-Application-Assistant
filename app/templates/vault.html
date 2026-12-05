@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document Vault · Job Search Assistant</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">Job Search Assistant</a>
+      <nav aria-label="Main navigation">
+        <a href="#vault">Document vault</a>
+        <a href="#profile">Candidate profile</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="heading" id="vault">
+      <h1>Document vault</h1>
+      <p>Upload your career documents and review the facts the assistant can use in future applications.</p>
+    </div>
+
+    {% if error %}<p role="status" class="notice">{{ error }}</p>{% endif %}
+
+    <div class="workspace">
+      <aside class="card library" aria-labelledby="library-title">
+        <h2 id="library-title">Your documents</h2>
+        <form action="/documents" method="post" enctype="multipart/form-data">
+          <label for="category">Document type</label>
+          <select id="category" name="category">
+            {% for category in document_categories %}<option>{{ category }}</option>{% endfor %}
+          </select>
+          <label for="file">File</label>
+          <input id="file" name="file" type="file" accept=".pdf,.docx" required aria-describedby="file-help">
+          <p class="hint" id="file-help">PDF or Word (.docx), up to 15 MB.</p>
+          <button type="submit">Upload document</button>
+        </form>
+
+        {% if documents %}
+          <ul class="document-list">
+            {% for document in documents %}
+              <li><a href="/documents/{{ document.id }}"
+                  {% if document.id == active.id %}aria-current="page"{% endif %}>
+                <strong>{{ document.name }}</strong>
+                <span>{{ document.category }}</span>
+              </a></li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </aside>
+
+      <section class="card reader" aria-labelledby="reader-title">
+        {% if active %}
+          <div class="section-header">
+            <div>
+              <p class="hint">{{ active.category }}</p>
+              <h2 id="reader-title">{{ active.name }}</h2>
+            </div>
+            <a class="quiet-action" href="/documents/{{ active.id }}/download">Download original</a>
+          </div>
+
+          <h3>Extracted text</h3>
+          {% for section in active.sections %}
+            <details class="excerpt" id="excerpt-{{ loop.index0 }}" open>
+              <summary>{{ section.label }}</summary>
+              {% if section.text %}
+                <div class="excerpt-text">{{ section.text }}</div>
+              {% else %}
+                <p class="hint">No text was extracted here. You can read the original and add a fact by hand.</p>
+              {% endif %}
+            </details>
+          {% endfor %}
+
+          {% if model and active.sections | selectattr("text") | list %}
+            <form class="suggest-action" action="/documents/{{ active.id }}/suggest" method="post">
+              <button type="submit" class="secondary">Suggest facts with AI</button>
+              <p class="hint">Uses the first 12,000 characters on this computer.</p>
+            </form>
+          {% endif %}
+
+          {% if suggestions %}
+            <form class="fact-area" action="/documents/{{ active.id }}/approve" method="post">
+              <h3>Review suggested facts</h3>
+              <p class="hint">Check each statement against its source. Select the facts you want to save.</p>
+              {% for suggestion in suggestions %}
+                <fieldset class="suggestion">
+                  <legend>
+                    <label class="checkbox-label">
+                      <input type="checkbox" name="selected" value="{{ loop.index0 }}"> Save suggestion {{ loop.index }}
+                    </label>
+                  </legend>
+                  <input type="hidden" name="section_number" value="{{ suggestion.section_number }}">
+                  <p class="evidence">“{{ suggestion.quote }}” <a href="#excerpt-{{ suggestion.section_number }}">{{ active.sections[suggestion.section_number].label }}</a></p>
+                  <label for="suggest-kind-{{ loop.index0 }}">Category</label>
+                  <select id="suggest-kind-{{ loop.index0 }}" name="category">
+                    {% for category in fact_categories %}
+                      <option {% if category == suggestion.category %}selected{% endif %}>{{ category }}</option>
+                    {% endfor %}
+                  </select>
+                  <label for="suggest-text-{{ loop.index0 }}">Statement</label>
+                  <textarea id="suggest-text-{{ loop.index0 }}" name="statement" maxlength="600" rows="2">{{ suggestion.statement }}</textarea>
+                </fieldset>
+              {% endfor %}
+              <button type="submit">Save selected facts</button>
+            </form>
+          {% endif %}
+
+          <form class="fact-area" action="/documents/{{ active.id }}/facts" method="post">
+            <h3>Add a profile fact</h3>
+            <div class="pair">
+              <div>
+                <label for="source">Source</label>
+                <select id="source" name="section_number">
+                  {% for section in active.sections %}<option value="{{ loop.index0 }}">{{ section.label }}</option>{% endfor %}
+                </select>
+              </div>
+              <div>
+                <label for="fact-kind">Category</label>
+                <select id="fact-kind" name="category">
+                  {% for category in fact_categories %}<option>{{ category }}</option>{% endfor %}
+                </select>
+              </div>
+            </div>
+            <label for="fact">Statement</label>
+            <textarea id="fact" name="statement" maxlength="600" rows="3" required></textarea>
+            <button type="submit">Add fact</button>
+          </form>
+        {% else %}
+          <div class="empty">
+            <h2 id="reader-title">Start with your CV</h2>
+            <p>After upload, the original and any extracted text will appear here. You can use them to build your candidate profile.</p>
+          </div>
+        {% endif %}
+      </section>
+    </div>
+
+    <section class="card profile" id="profile" aria-labelledby="profile-title">
+      <h2 id="profile-title">Candidate profile</h2>
+      {% if facts %}
+        {% for fact in facts %}
+          <article class="profile-fact">
+            <p class="hint">Source <a href="/documents/{{ fact.document_id }}#excerpt-{{ fact.section_number }}">{{ fact.document_name }}</a></p>
+            <form action="/facts/{{ fact.id }}" method="post">
+              <label for="kind-{{ fact.id }}">Category</label>
+              <select id="kind-{{ fact.id }}" name="category">
+                {% for category in fact_categories %}
+                  <option {% if category == fact.category %}selected{% endif %}>{{ category }}</option>
+                {% endfor %}
+              </select>
+              <label for="statement-{{ fact.id }}">Statement</label>
+              <textarea id="statement-{{ fact.id }}" name="statement" rows="2" maxlength="600" required>{{ fact.statement }}</textarea>
+              <button type="submit" class="secondary">Save changes</button>
+              <button type="submit" class="quiet-action remove" formaction="/facts/{{ fact.id }}/remove" formnovalidate>Remove fact</button>
+            </form>
+          </article>
+        {% endfor %}
+      {% else %}
+        <p>Your saved facts will appear here with links to their source documents.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

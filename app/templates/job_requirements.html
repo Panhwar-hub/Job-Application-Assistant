@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Application requirements</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <p><a href="/jobs">Back to saved postings</a></p>
+    <h1>{{ job.title }}</h1>
+
+    <section class="card">
+      <h2>Application requirements</h2>
+
+      <h3>Deadline</h3>
+      <p>{{ requirements.deadline or "No deadline extracted." }}</p>
+
+      <h3>Required documents</h3>
+      {% for quote in requirements.required_documents %}
+        <p>{{ quote }}</p>
+      {% else %}
+        <p>No required documents extracted.</p>
+      {% endfor %}
+
+      <h3>Submission instructions</h3>
+      {% for quote in requirements.submission_instructions %}
+        <p>{{ quote }}</p>
+      {% else %}
+        <p>No submission instructions extracted.</p>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>

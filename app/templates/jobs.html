@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jobs · Job Search Assistant</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <p><a href="/">Document vault</a></p>
+    <h1>Job postings</h1>
+
+
+    <section class="card">
+      <h2>Add a posting</h2>
+
+      <form action="/jobs" method="post">
+        <label for="title">Job title</label>
+        <input id="title" name="title" type="text" required>
+
+        <label for="organization">Company or university</label>
+        <input id="organization" name="organization" type="text" required>
+
+        <label for="source_url">Posting URL (optional)</label>
+        <input id="source_url" name="source_url" type="url">
+
+        <label for="description">Posting text</label>
+        <textarea id="description" name="description" rows="8" required></textarea>
+
+        <button type="submit">Save posting</button>
+      </form>
+    </section>
+
+    <section class="card profile">
+      <h2>Saved postings</h2>
+
+      {% for job in jobs %}
+        <details class="excerpt">
+          <summary>{{ job.title }} · {{ job.organization }}</summary>
+          {% if job.source_url %}
+            <p>{{ job.source_url }}</p>
+          {% endif %}
+          <div class="excerpt-text">{{ job.description }}</div>
+            <form action="/jobs/{{ job.id }}/extract" method="post">
+          <button type="submit">Extract requirements</button>
+        </form>
+        </details>
+      {% else %}
+        <p>No postings saved yet.</p>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>
